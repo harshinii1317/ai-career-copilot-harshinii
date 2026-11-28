@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Career Copilot</title>
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#14282a;--mute:#5d7274;--line:#d6e0df;--accent:#0f6b63;--accent-ink:#fff;--bad:#b3392f;--ok:#1d7a4a;--chip:#e3efed}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1b1c;--card:#162628;--ink:#e6f0ef;--mute:#8fa8a9;--line:#274042;--accent:#4cc2b5;--accent-ink:#06201d;--bad:#ff8a7e;--ok:#6fd9a0;--chip:#1f3638}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Georgia,"Times New Roman",serif}
+main{max-width:920px;margin:0 auto;padding:40px 20px 24px}
+h1{font-size:2.4rem;line-height:1.1;margin:0 0 8px;letter-spacing:-.02em}
+.sub{color:var(--mute);margin:0 0 6px;max-width:60ch}
+.badge{display:inline-block;font:600 .8rem system-ui,sans-serif;background:var(--chip);color:var(--accent);padding:4px 10px;border-radius:99px;margin-bottom:28px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+label{display:block;font:600 .95rem system-ui,sans-serif;margin-bottom:6px}
+textarea{width:100%;height:300px;resize:vertical;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:.95rem/1.5 system-ui,sans-serif}
+textarea:focus,button:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+button{margin-top:16px;padding:13px 26px;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);font:600 1rem system-ui,sans-serif;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.tip{color:var(--mute);font:.9rem system-ui,sans-serif;margin-top:14px}
+#err{color:var(--bad);font:600 .95rem system-ui,sans-serif;margin-top:14px;white-space:pre-wrap}
+#out{margin-top:28px;display:none}
+.score{display:flex;align-items:center;gap:18px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+.num{font-size:3.2rem;font-weight:700;line-height:1}
+.bar{flex:1;height:10px;background:var(--chip);border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .6s}
+h2{font-size:1.15rem;margin:24px 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips span{background:var(--chip);padding:4px 11px;border-radius:99px;font:.9rem system-ui,sans-serif}
+.chips.miss span{color:var(--bad)}
+ul{margin:0;padding-left:20px;font-family:system-ui,sans-serif}
+li{margin-bottom:6px}
+footer{text-align:center;color:var(--mute);font:.85rem system-ui,sans-serif;padding:20px}
+</style>
+</head>
+<body>
+<main>
+  <h1>AI Career Copilot</h1>
+  <p class="sub">Paste your resume and a job description. Get instant, AI-powered feedback to land your dream job.</p>
+  <span class="badge">Powered by Gemini AI</span>
+
+  <div class="grid">
+    <div><label for="resume">Your resume</label><textarea id="resume" placeholder="Paste your full resume text here"></textarea></div>
+    <div><label for="jd">Job description</label><textarea id="jd" placeholder="Paste the full job description here"></textarea></div>
+  </div>
+  <button id="go">Analyze resume</button>
+  <p class="tip">Tip: paste the full resume text, not a summary, and the complete job description.</p>
+  <div id="err" role="alert"></div>
+
+  <section id="out" aria-live="polite">
+    <div class="score"><div class="num" id="score">0</div><div style="flex:1"><div style="font:600 .9rem system-ui">ATS match score (out of 100)</div><div class="bar"><i id="bar"></i></div></div></div>
+    <p id="summary" style="margin-top:14px"></p>
+    <h2>Matched keywords</h2><div class="chips" id="found"></div>
+    <h2>Missing keywords</h2><div class="chips miss" id="missing"></div>
+    <h2>Strengths</h2><ul id="strengths"></ul>
+    <h2>Improvements to make</h2><ul id="improve"></ul>
+  </section>
+</main>
+<footer>Built by [Your Name] · ApnoAI AI/ML Intern · Powered by Google Gemini API</footer>
+
+<script>
+// LOCAL TESTING ONLY: paste your key here to test by double-clicking index.html.
+// Leave it EMPTY before pushing to GitHub. The deployed site uses /api/analyze.
+const LOCAL_API_KEY = "";
+
+// Prompt = ROLE + TASK + OUTPUT FORMAT + RULES. Edit this to make it yours.
+const SYSTEM_PROMPT = `
+ROLE: You are an expert career coach and technical recruiter with 10 years of experience screening resumes for tech roles.
+TASK: Analyze the resume against the job description. Judge fit honestly, like an ATS plus a hiring manager.
+OUTPUT FORMAT: Return ONLY valid JSON, no markdown, with exactly these keys:
+{"ats_score": number 0-100,
+ "summary": "2 sentence verdict",
+ "found_keywords": ["keywords from the job description present in the resume"],
+ "missing_keywords": ["important job description keywords absent from the resume"],
+ "strengths": ["3 specific strengths"],
+ "improvements": ["4 specific, actionable rewrites or additions"]}
+RULES: Keep answers short and specific. Use numbers and quote the resume where possible. Only list a keyword as missing if it truly is not in the resume. Never invent experience the candidate does not have.`;
+
+const $ = id => document.getElementById(id);
+const fill = (id, arr, chip) => { const el = $(id); el.innerHTML = ""; (arr || []).forEach(t => { const e = document.createElement(chip ? "span" : "li"); e.textContent = t; el.appendChild(e); }); };
+
+async function callGemini(userText) {
+  if (LOCAL_API_KEY) {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": LOCAL_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: userText }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.4 }
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d?.error?.message || "Gemini request failed");
+    return d.candidates?.[0]?.content?.parts?.[0]?.text || "";
+  }
+  const r = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ systemPrompt: SYSTEM_PROMPT, userText }) });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || "Server error");
+  return d.text;
+}
+
+$("go").addEventListener("click", async () => {
+  const resume = $("resume").value.trim(), jd = $("jd").value.trim();
+  $("err").textContent = ""; 
+  if (resume.length < 50 || jd.length < 50) { $("err").textContent = "Paste a full resume and a full job description (at least a few lines each)."; return; }
+  const btn = $("go"); btn.disabled = true; btn.textContent = "Analyzing…"; $("out").style.display = "none";
+  try {
+    const raw = await callGemini(`RESUME:\n${resume}\n\nJOB DESCRIPTION:\n${jd}`);
+    let j; try { j = JSON.parse(raw.replace(/```json|```/g, "").trim()); } catch { throw new Error("The AI returned invalid JSON. Click Analyze again, or tighten the OUTPUT FORMAT rules in SYSTEM_PROMPT."); }
+    const s = Math.max(0, Math.min(100, Math.round(j.ats_score || 0)));
+    $("score").textContent = s; $("summary").textContent = j.summary || "";
+    fill("found", j.found_keywords, true); fill("missing", j.missing_keywords, true);
+    fill("strengths", j.strengths); fill("improve", j.improvements);
+    $("out").style.display = "block"; requestAnimationFrame(() => $("bar").style.width = s + "%");
+    $("out").scrollIntoView({ behavior: "smooth" });
+  } catch (e) {
+    $("err").textContent = "Couldn't analyze: " + e.message;
+  } finally { btn.disabled = false; btn.textContent = "Analyze resume"; }
+});
+</script>
+</body>
+</html>
