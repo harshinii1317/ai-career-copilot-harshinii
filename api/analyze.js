@@ -9,7 +9,7 @@ export default async function handler(req, res) {
   if (!userText || userText.length > 20000) return res.status(400).json({ error: "Missing or too-long input." });
 
   const r = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent",
     {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
